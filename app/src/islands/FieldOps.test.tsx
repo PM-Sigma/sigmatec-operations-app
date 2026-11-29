@@ -163,6 +163,19 @@ describe('FieldOps — manual mode status (0 / 1 / several)', () => {
     expect(card.textContent).toContain('קריאה חופשית');
     expect(card.textContent).not.toContain('אחרי כופל EMS');
   });
+  it('ModbusClientEms (26.11): the picker offers QNG33 / Fineco EM115, not QNG16; a free read sends the EMS code as-is', async () => {
+    gw.modbusLookup.mockResolvedValue([]);
+    await typeIp('192.0.2.30', '2');
+    const opts = [...(screen.getByLabelText('סוג מונה') as HTMLSelectElement).options].map(o => o.value);
+    expect(opts).toEqual(expect.arrayContaining(['74', '489', '10', '126']));
+    expect(opts).not.toContain('73');
+    fireEvent.change(screen.getByLabelText('סוג מונה'), { target: { value: '74' } });
+    gw.modbusRead.mockResolvedValue({ meter: null, override: ['meterIpAddress', 'meterModbusType'], log: log([{ FT: 8123.4, I1: 45.5, PF: 0.981 }]) });
+    fireEvent.click(screen.getByTestId('fieldops-free-read'));
+    const card = await screen.findByTestId('fieldops-read');
+    expect(gw.modbusRead).toHaveBeenCalledWith({ ip: '192.0.2.30', unit: 2, typeCode: 74 });
+    expect(card.textContent).toContain('QNG33');
+  });
   it('"רענון" re-asks with fresh', async () => {
     await typeIp('10.0.0.3');
     fireEvent.click(await screen.findByTestId('fieldops-lookup-refresh'));

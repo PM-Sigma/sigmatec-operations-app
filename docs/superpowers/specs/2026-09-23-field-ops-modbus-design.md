@@ -6,6 +6,18 @@ Resume: (1) get עידן's answers to §11; (2) land the ModbusClient + EMS prer
 owners); (3) verify the golden table in §6 on real hardware, one row per model; (4) only then build the app
 packages in §10 on the round-5 design system, after round 5 closes (§12).
 
+## Addendum 29.11.2026 — ModbusClientEms (EMS type codes)
+The reader behind EMS `/read-meter` is now `Sigmatec-Energy/ModbusClientEms` (9530518, 26.11): `MeterType` is the
+**EMS meter_types.code**, not the legacy TGTBT code; an unknown code returns `[]`. EMS dropped its translation map the
+same day (sigmatec-ems ac470dee0, on prod 26.11). So:
+- field-ops sends the params override `meterModbusType` = the EMS code as-is (`LEGACY_MODBUS_TYPE` deleted on both sides).
+- Lists: `MODBUS_READ_CODES` = EMS's 17 `modbus_read` types. Manual picker adds `MANUAL_ONLY_CODES` = QNG33 (74, pilot)
+  and Fineco EM115 (489). QNG16 (73) is not offered: it needs the circuit (`…-K`) from the counter number and the
+  on-demand reader always sends `"XXX"`.
+- §5 corrections re-keyed to EMS codes. S6 (Fineco PF 0 → "—") now only EM418 (40) and EM115 (489): EM437-X/EM737
+  read PF as a float in ModbusClientEms. S4 (possible double CT) also covers QNG33. S1–S3 unchanged (Satec code unchanged).
+- New EMS 400 text "Meter type N is not supported by the MODBUS reader" → `no-type-map`.
+
 ## 0. What עידן asked for
 A new page **פעולות שטח**. Its first feature is a copy of the old SigmatecOps "פעולות מתקדמות → קריאת מודבוס":
 pick a meter from the list OR type it in by hand, read it over Modbus, and show every action and result the old

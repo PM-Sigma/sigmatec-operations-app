@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
-  CORRECTIONS, FIXED_UNITS_MARKER, LEGACY_MODBUS_TYPE, MODBUS_TYPES, buildRows, correct, israelTime, mult,
+  CORRECTIONS, FIXED_UNITS_MARKER, MANUAL_ONLY_CODES, MODBUS_READ_CODES, MODBUS_TYPES, READER_TYPE_CODES, buildRows, correct, israelTime, mult,
   outcome, parseModbusResponse, parsePing, responseMs, serialCheck, type Row,
 } from './modbusScale';
 import types from './__fixtures__/emsMeterTypes.json';
@@ -16,8 +16,8 @@ const reply = (o: Record<string, unknown>) => [{ IPAddress: '192.0.2.1', DeviceI
 function render(data: unknown, m: M | null) {
   const p = parseModbusResponse(data);
   if (p.kind !== 'ok') throw new Error('not ok: ' + p.kind);
-  const legacy = m ? LEGACY_MODBUS_TYPE[m.typeCode] : null;
-  const r = buildRows(p.entries[0], m, legacy);
+  // Corrections are keyed by the EMS type code (the reader's MeterType since ModbusClientEms, 26.11.26).
+  const r = buildRows(p.entries[0], m, m ? m.typeCode : null);
   const by = (k: string) => r.rows.find(x => x.key === k) as Row | undefined;
   return { ...r, by, shown: (k: string) => by(k)?.shown };
 }
@@ -58,15 +58,19 @@ describe('§6 golden table', () => {
     const g = render(reply({ FT: 602336, RT: 29438.8, I1: 1.024, PF: 0.137 }), meter(126));
     expect([g.shown('FT'), g.shown('RT'), g.shown('I1'), g.shown('PF')]).toEqual(['602,336', '29,438.8', '1.024', '0.137']);
   });
-  it('G8 Fineco EM737 Direct — PF 0 → "—" (S6)', () => {
-    const g = render(reply({ FT: 48736.14, I1: 7.146, I2: 4.457, I3: 3.439, V1: 229, V2: 231.3, V3: 232, PF: 0 }), meter(43));
-    expect([g.shown('FT'), g.shown('I1'), g.shown('V2')]).toEqual(['48,736.14', '7.146', '231.3']);
-    expect(g.by('PF')!.shown).toBe('—');
+  it('G8 Fineco EM737 Direct — ModbusClientEms reads PF as a float: as-is, kW≈3.16 (S6 no longer applies)', () => {
+    const g = render(reply({ FT: 48736.14, I1: 7.146, I2: 4.457, I3: 3.439, V1: 229, V2: 231.3, V3: 232, PF: 0.912 }), meter(43));
+    expect([g.shown('FT'), g.shown('I1'), g.shown('V2'), g.shown('PF'), g.shown('kW')]).toEqual(['48,736.14', '7.146', '231.3', '0.912', '3.16']);
+    expect(g.notes).toEqual([]);
+  });
+  it('G8b Fineco EM418 — PF still the (int) cast: 0 → "—" (S6)', () => {
+    const g = render(reply({ FT: 1520.4, I1: 3.2, V1: 230.1, PF: 0 }), meter(40));
+    expect([g.shown('FT'), g.shown('I1'), g.shown('PF')]).toEqual(['1,520.4', '3.2', '—']);
     expect(g.by('kW')).toBeUndefined();
   });
-  it('G9 Fineco EM437-X — as-is, PF "—"', () => {
+  it('G9 Fineco EM437-X — as-is; a PF of 0 is now a real 0', () => {
     const g = render(reply({ FT: 61.69, I1: 0.097, I2: 11.465, I3: 0.863, CT_Ratio: 0, PF: 0 }), meter(41));
-    expect([g.shown('FT'), g.shown('I2'), g.shown('PF'), g.shown('CT')]).toEqual(['61.69', '11.465', '—', '0']);
+    expect([g.shown('FT'), g.shown('I2'), g.shown('PF'), g.shown('CT')]).toEqual(['61.69', '11.465', '0.000', '0']);
   });
   it('G10 ABB cm 200 — I 112/84/108, FT 3,425,444.2, kW≈−60.49', () => {
     const g = render(reply({ I1: 0.56, I2: 0.42, I3: 0.54, V1: 229.7, V2: 229.5, V3: 230.1, FT: 17127.221, PF: -0.866 }), meter(25, 200));
@@ -92,6 +96,15 @@ describe('§6 golden table', () => {
     const o = outcome({ id: '', operationCode: '', status: 'completed', responseData: [null], errorMessage: '', createdAt: '', completedAt: '', executedBy: '' });
     expect(o).toEqual({ kind: 'fail', message: 'המונה לא החזיר נתונים — ייתכן שסוג המונה ב-EMS שגוי' });
   });
+  it('G16 QNG33 (manual-only, pilot) — FT/RT as-is, I unverified (S4: the reader multiplies by the device CT)', () => {
+    const g = render(reply({ FT: 8123.4, RT: 12.1, I1: 45.5, V1: 231.04, PF: 0.981, CT_Ratio: 50 }), meter(74));
+    expect([g.shown('FT'), g.shown('RT'), g.shown('I1'), g.shown('PF'), g.shown('CT')]).toEqual(['8,123.4', '12.1', '45.5', '0.981', '50']);
+    expect(g.by('I1')!.unverified).toBe(true);
+  });
+  it('G17 Fineco EM115 (manual-only) — no PF register: 0 → "—"', () => {
+    const g = render(reply({ FT: 310.2, I1: 1.25, V1: 229.5, PF: 0 }), meter(489));
+    expect([g.shown('FT'), g.shown('PF')]).toEqual(['310.2', '—']);
+  });
   it('G15 multiplier null / 0 / NaN → 1', () => {
     for (const cm of [null, 0, NaN]) {
       const g = render(reply({ FT: 100, I1: 5 }), meter(24, cm as any, null, 0, null));
@@ -105,7 +118,7 @@ describe('outcomes, parse edge cases', () => {
   const log = (o: any) => ({ id: '', operationCode: '', status: 'completed', responseData: null, errorMessage: '', createdAt: '', completedAt: '', executedBy: '', ...o });
   it('[] → unsupported; failed → errorMessage; stuck → still running; no log', () => {
     expect(outcome(log({ responseData: [] })).kind).toBe('fail');
-    expect((outcome(log({ responseData: [] })) as any).message).toBe('סוג המונה לא נתמך ב-ModbusClient');
+    expect((outcome(log({ responseData: [] })) as any).message).toBe('סוג המונה לא נתמך בקורא המודבוס');
     expect(outcome(log({ status: 'failed', errorMessage: 'timeout of 120000ms exceeded' }))).toEqual({ kind: 'fail', message: 'timeout of 120000ms exceeded', hint: 'ייתכן שהמונה בקריאה אוטומטית — נסה שוב בעוד דקה' });
     expect((outcome(log({ status: 'in_progress' })) as any).message).toContain('עדיין רצה');
     expect(outcome(null).kind).toBe('fail');
@@ -144,9 +157,8 @@ describe('the version check', () => {
     expect(c.values.FT).toBe(28.141);
     expect(c.notes[0]).toContain('eng-v9');
   });
-  it('every correction targets known legacy models', () => {
-    const legacy = new Set([...Object.values(LEGACY_MODBUS_TYPE), 45]);
-    for (const c of CORRECTIONS) for (const m of c.models) expect(legacy.has(m)).toBe(true);
+  it('every correction targets a type the reader reads (EMS codes — no legacy TGTBT code left)', () => {
+    for (const c of CORRECTIONS) for (const m of c.models) expect(READER_TYPE_CODES).toContain(m);
   });
 });
 
@@ -156,16 +168,18 @@ describe('contracts', () => {
       expect([t.code, Number(t.voltageMultiplier), Number(t.currentMultiplier)]).toEqual([t.code, 1, 1]);
     }
   });
-  it('the types fixture, the picker and the legacy map cover the same 17 codes', () => {
-    const codes = (xs: number[]) => [...xs].sort((a, b) => a - b);
-    const legacy = codes(Object.keys(LEGACY_MODBUS_TYPE).map(Number));
-    expect(codes((types as any).data.map((t: any) => t.code))).toEqual(legacy);
-    expect(codes(MODBUS_TYPES.map(t => t.code))).toEqual(legacy);
+  const codes = (xs: number[]) => [...xs].sort((a, b) => a - b);
+  it('the types fixture = the 17 EMS modbus_read codes; the picker = those + the manual-only reader types', () => {
+    expect(codes((types as any).data.map((t: any) => t.code))).toEqual(codes(MODBUS_READ_CODES));
+    expect(codes(MODBUS_TYPES.map(t => t.code))).toEqual(codes(READER_TYPE_CODES));
+    expect(MANUAL_ONLY_CODES).toEqual([74, 489]);
+    expect(READER_TYPE_CODES).not.toContain(73);   // QNG16 needs a circuit suffix the on-demand reader never gets
   });
-  it('the legacy map is identical to the field-ops function\'s copy', () => {
+  it('the code lists are identical to the field-ops function\'s copy (no legacy map left)', () => {
     const src = readFileSync(resolve(__dirname, '../../../../supabase/functions/field-ops/handler.ts'), 'utf8');
-    const block = /LEGACY_MODBUS_TYPE: Record<number, number> = \{([\s\S]*?)\};/.exec(src)![1];
-    const fn = Object.fromEntries([...block.matchAll(/(\d+):\s*(\d+)/g)].map(m => [m[1], Number(m[2])]));
-    expect(fn).toEqual(Object.fromEntries(Object.entries(LEGACY_MODBUS_TYPE).map(([k, v]) => [k, v])));
+    const nums = (s: string) => [...s.matchAll(/\d+/g)].map(m => Number(m[0]));
+    expect(nums(/MODBUS_TYPE_CODES: number\[\] = \[([^\]]*)\]/.exec(src)![1])).toEqual(MODBUS_READ_CODES);
+    expect(nums(/READER_TYPE_CODES: number\[\] = \[\.\.\.MODBUS_TYPE_CODES,([^\]]*)\]/.exec(src)![1])).toEqual(MANUAL_ONLY_CODES);
+    expect(src).not.toMatch(/LEGACY_MODBUS_TYPE/);
   });
 });

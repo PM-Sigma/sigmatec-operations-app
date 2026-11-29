@@ -1,7 +1,7 @@
 // פעולות שטח → קריאת מודבוס: the page's decisions, pure (the island only renders them).
 // Spec: docs/superpowers/specs/2026-09-23-field-ops-modbus-design.md §7, §8.3 + עידן's rulings 27.9.
 import type { EmsModbusMeter, LookupScope, ModbusTarget } from '@/lib/ems/types';
-import { LEGACY_MODBUS_TYPE, type QueryMessage } from './modbusScale';
+import { MODBUS_READ_CODES, type QueryMessage } from './modbusScale';
 
 /** Strict dotted-quad IPv4 — the same rule the field-ops function enforces. */
 export function isIPv4(s: string): boolean {
@@ -16,10 +16,10 @@ export function parseUnit(s: string): number | null {
   return /^\d{1,3}$/.test(t) && Number(t) >= 1 && Number(t) <= 247 ? Number(t) : NaN;
 }
 
-/** The meters list mode offers: a Modbus type ModbusClient knows and an IPv4 address. */
+/** The meters list mode offers: a type EMS runs `modbus_read` for, and an IPv4 address. */
 export function listEligible(ms: EmsModbusMeter[]): EmsModbusMeter[] {
   return ms
-    .filter(m => m.typeCode != null && LEGACY_MODBUS_TYPE[m.typeCode] !== undefined && isIPv4(m.ip))
+    .filter(m => m.typeCode != null && MODBUS_READ_CODES.includes(m.typeCode) && isIPv4(m.ip))
     .sort((a, b) => a.serial.localeCompare(b.serial, 'he', { numeric: true }));
 }
 
@@ -149,7 +149,7 @@ export function errorText(e: unknown): string {
     case 'ems-forbidden': return 'אין לך הרשאה לפעולות מונה ב-EMS';
     case 'not-found': return 'המונה לא נמצא ב-EMS';
     case 'no-ip': return 'למונה אין כתובת IP ב-EMS';
-    case 'no-type-map': return 'סוג המונה ב-EMS לא ממופה ל-ModbusClient';
+    case 'no-type-map': return 'סוג המונה ב-EMS לא נתמך בקורא המודבוס';
     case 'not-available': return 'הפעולה לא זמינה למונה הזה ב-EMS';
     case 'no-carrier': return 'לא נמצא ב-EMS מונה מודבוס שדרכו אפשר לקרוא';
     case 'ems-bad-request': return 'EMS דחה את הבקשה';

@@ -20,7 +20,7 @@ import { canShowPage } from '@/lib/canShowPage';
 import { emsGateway } from '@/lib/ems/gateway';
 import type { EmsModbusMeter, ModbusOpLog, ModbusOpResult, ModbusTarget } from '@/lib/ems/types';
 import {
-  LEGACY_MODBUS_TYPE, MODBUS_TYPES, buildRows, israelTime, outcome, parsePing, responseMs, serialCheck,
+  MODBUS_TYPES, buildRows, israelTime, outcome, parsePing, responseMs, serialCheck,
 } from '@/lib/fieldops/modbusScale';
 import {
   circuitsOf, errorText, isIPv4, listEligible, lookupScopeText, manualStatus, matchSearch, meterLabel, pairEntries, parseUnit, planFreeRead, planManualRead,
@@ -144,8 +144,7 @@ function ReadCards({ r }: { r: Extract<Result, { op: 'read' }> }) {
   return (
     <>
       {pairs.map(({ meter, entry }, i) => {
-        const legacy = (meter?.typeCode ?? r.typeCode) != null ? LEGACY_MODBUS_TYPE[(meter?.typeCode ?? r.typeCode)!] ?? null : null;
-        const b = buildRows(entry, meter, legacy);
+        const b = buildRows(entry, meter, meter?.typeCode ?? r.typeCode ?? null);
         const sc = serialCheck(entry.counterNumber, meter?.serial ?? null);
         const chips = meter ? [
           b.mult.cm !== 1 && `כופל זרם ×${b.mult.cm}`,

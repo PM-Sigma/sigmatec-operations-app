@@ -166,7 +166,7 @@ vocabulary is the `SigmaEvent` union in `app/src/bridge.ts` — a name outside i
 | `#sigma-field` | :675 | app/src/islands/Field.tsx:2627<br>app/src/main.tsx:159 |
 | `#sigma-fieldhub` | :369 | app/src/islands/FieldHub.tsx:75 |
 | `#sigma-fieldhub-today` | :370 | **—** |
-| `#sigma-fieldops` | :401 | app/src/islands/FieldOps.tsx:545 |
+| `#sigma-fieldops` | :401 | app/src/islands/FieldOps.tsx:544 |
 | `#sigma-gaps` | :683 | app/src/islands/Gaps.tsx:326<br>app/src/main.tsx:363 |
 | `#sigma-header-actions` | :129 | app/src/islands/HeaderActions.tsx:102<br>app/src/main.tsx:297 |
 | `#sigma-holidays` | :679 | app/src/islands/Holidays.tsx:178<br>app/src/main.tsx:282 |

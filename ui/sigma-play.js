@@ -1,4 +1,4 @@
-import{c as o}from"./sigma.js?v=mwufkk5b";/**
+import{c as o}from"./sigma.js?v=mx1zgdxm";/**
  * @license lucide-react v0.475.0 - ISC
  *
  * This source code is licensed under the ISC license.

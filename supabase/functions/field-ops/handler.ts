@@ -27,12 +27,14 @@
 import { cors, json } from "../_shared/http.ts";
 import { ROSTER } from "../ems-auth/identity.js";
 
-/** EMS meter_types.code → the legacy ModbusClient MeterType (EMS operation-registry.ts, read-only mirror). */
-export const LEGACY_MODBUS_TYPE: Record<number, number> = {
-  10: 9, 11: 17, 12: 19, 13: 30, 14: 32, 15: 8, 20: 36, 21: 35, 22: 33, 23: 34, 24: 43,
-  25: 37, 40: 41, 41: 38, 42: 39, 43: 40, 126: 44,
-};
-export const MODBUS_TYPE_CODES = Object.keys(LEGACY_MODBUS_TYPE).map(Number);
+/** The EMS types EMS runs `modbus_read` for (sigmatec-ems operation-registry.ts MODBUS_METER_TYPE_CODES,
+ *  read-only mirror). Since ModbusClientEms / sigmatec-ems ac470dee0 (26.11.26) the reader's `MeterType` IS
+ *  the EMS meter_types.code — no legacy translation; a legacy code reads the wrong register map. */
+export const MODBUS_TYPE_CODES: number[] = [10, 11, 12, 13, 14, 15, 20, 21, 22, 23, 24, 25, 40, 41, 42, 43, 126];
+/** Every type the manual picker may aim at: the above + types ModbusClientEms reads that EMS does not
+ *  offer modbus_read for (QNG33 74, Fineco EM115 489) — they ride a carrier's params override.
+ *  Mirrored in app/src/lib/fieldops/modbusScale.ts READER_TYPE_CODES. */
+export const READER_TYPE_CODES: number[] = [...MODBUS_TYPE_CODES, 74, 489];
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -88,7 +90,7 @@ export function validate(body: any): { ok: true; req: Req } | { ok: false; error
   if (has("fresh") && typeof body.fresh !== "boolean") return { ok: false, error: "fresh must be a boolean" };
   if (has("allSites") && typeof body.allSites !== "boolean") return { ok: false, error: "allSites must be a boolean" };
   if (has("unit") && !isUnit(body.unit)) return { ok: false, error: "unit must be an integer 1-247" };
-  if (has("typeCode") && !(typeof body.typeCode === "number" && LEGACY_MODBUS_TYPE[body.typeCode] !== undefined)) {
+  if (has("typeCode") && !(typeof body.typeCode === "number" && READER_TYPE_CODES.includes(body.typeCode))) {
     return { ok: false, error: "typeCode is not a Modbus meter type" };
   }
   switch (mode) {
@@ -167,7 +169,7 @@ export function overrideParams(
   const unit = target.unit ?? 1;
   if (target.ip && unit !== pgUnit) p.meterDeviceId = unit;
   const tc = target.typeCode ?? carrier.type?.code ?? null;
-  if (target.ip && tc != null && tc !== carrier.type?.code) p.meterModbusType = String(LEGACY_MODBUS_TYPE[tc]);
+  if (target.ip && tc != null && tc !== carrier.type?.code) p.meterModbusType = String(tc);
   return p;
 }
 
@@ -206,7 +208,7 @@ export const ERROR_TEXT: Record<string, string> = {
   "not-found": "המונה לא נמצא ב-EMS",
   "ems-bad-request": "EMS דחה את הבקשה",
   "no-ip": "למונה אין כתובת IP ב-EMS",
-  "no-type-map": "סוג המונה ב-EMS לא ממופה ל-ModbusClient",
+  "no-type-map": "סוג המונה ב-EMS לא נתמך בקורא המודבוס",
   "not-available": "הפעולה לא זמינה למונה הזה ב-EMS",
   "no-carrier": "לא נמצא ב-EMS מונה מודבוס שדרכו אפשר לקרוא",
   "ems-error": "שגיאה בתקשורת עם EMS",
@@ -215,7 +217,8 @@ export const ERROR_TEXT: Record<string, string> = {
 /** A 400 from EMS → a fixed sub-code (matched on EMS's known messages; the text itself is dropped). */
 export function badRequestCode(detail: string): string {
   if (/IP address/i.test(detail)) return "no-ip";
-  if (/type mapping/i.test(detail)) return "no-type-map";
+  // "No MODBUS meter type mapping…" (before 26.11) / "Meter type N is not supported by the MODBUS reader" (after).
+  if (/type mapping|not supported by the MODBUS reader/i.test(detail)) return "no-type-map";
   if (/not available/i.test(detail)) return "not-available";
   return "ems-bad-request";
 }

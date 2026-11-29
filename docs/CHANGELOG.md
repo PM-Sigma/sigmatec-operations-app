@@ -7,6 +7,22 @@ All notable changes to the **Sigmatec Operations App**. Format follows
 > doc file + [backlog.md](backlog.md) state. Full session detail is captured automatically by
 > claude-mem (search with the `mem-search` skill).
 
+## 2026-11-29 - קריאות IP on the new Modbus collector, EMS type codes (branch feat/modbus-ems)
+- **Why:** the reader behind EMS `/read-meter` is now ModbusClientEms (26.11): `MeterType` is the EMS meter_types.code, and EMS
+  (prod 26.11, ac470dee0) stopped translating to legacy codes. Our field-ops function still sent the LEGACY code in the manual
+  override, so a manual read with a type other than the carrier's got `[]` or, worse, the wrong register map (legacy 41 = EM418,
+  EMS 41 = EM437-X).
+- **Function `field-ops`:** `meterModbusType` override = the EMS code as-is; `LEGACY_MODBUS_TYPE` removed; typeCode accepted =
+  EMS's 17 + QNG33 (74) + Fineco EM115 (489); EMS's new "not supported by the MODBUS reader" 400 maps to `no-type-map`.
+- **Page:** type picker adds QNG33 (פיילוט) and Fineco EM115 (manual/free read only; QNG16 left out — needs a circuit the
+  on-demand reader never gets). Corrections keyed by EMS code; Fineco PF 0 → "—" only for EM418/EM115 (EM437-X/EM737 PF is
+  now a real float); QNG33 currents marked unverified like QNG1. Texts: "לא נתמך בקורא המודבוס".
+- **Tests:** modbusScale golden G8/G8b/G9/G16/G17 + code-list mirror contract; handler.test (EMS codes, 74/489 accepted, 73 refused,
+  new 400 text); FieldOps.test picker + free read with 74.
+- **Deploy:** `npx supabase functions deploy field-ops` (no secrets change) together with the app release. Until then manual reads
+  with a non-carrier type are wrong on prod. **Rollback:** `git revert` + redeploy `field-ops` from the previous commit (only
+  correct if EMS/ModbusClientEms are rolled back to legacy codes too).
+
 ## 2026-11-25 - EMS sync in the cloud: contacts + new sites (branch feat/emssync)
 - **Why:** the contacts sync needed the office PC, and sites the owner opens in EMS (e.g. "צמח מפעלים") never reached the app.
 - **What:** `.github/workflows/ems-sync.yml` runs daily (02:30 + 03:30 UTC = 05:30 Israel; both fires are harmless, the scripts are idempotent) and on `workflow_dispatch` (input `dry_run`, default true; scheduled runs are live). Step 1 `scripts/ems-contacts-sync.mjs` (unchanged logic, 2 helpers now exported), step 2 NEW `scripts/ems-sites-sync.mjs`: every ACTIVE EMS site whose id is in no `kibbutzim.ems_site_ids` (archived cards count as known) becomes a card `section='new'`, `kind='kibbutz'`, `ems_site_ids=[id]`, `created_by='EMS sync'`, region empty (owner sets it). A site whose name equals/contains/is contained in an existing card name (punctuation ignored) is printed as a possible link, never created or auto-linked. Existing cards are never edited or deleted; > 15 creations in one run is refused. `--dry-run` writes nothing except the report row (below).

@@ -12,13 +12,19 @@
 //       meter-type vm/cm never used · null/NaN/0 multiplier → 1.
 import type { EmsModbusMeter, ModbusOpLog } from '@/lib/ems/types';
 
-/** EMS meter_types.code → legacy ModbusClient MeterType (EMS operation-registry.ts, read-only mirror). */
-export const LEGACY_MODBUS_TYPE: Record<number, number> = {
-  10: 9, 11: 17, 12: 19, 13: 30, 14: 32, 15: 8, 20: 36, 21: 35, 22: 33, 23: 34, 24: 43,
-  25: 37, 40: 41, 41: 38, 42: 39, 43: 40, 126: 44,
-};
+/** The EMS types EMS lets run `modbus_read` on a meter (sigmatec-ems operation-registry.ts
+ *  MODBUS_METER_TYPE_CODES, read-only mirror). Since ModbusClientEms (26.11.26) the reader takes the
+ *  EMS meter_types.code itself as `MeterType` — the legacy TGTBT translation (10→9, 40→41, …) is gone,
+ *  and a legacy code now reads the WRONG register map (e.g. 41 = Fineco EM437-X in EMS, EM418 in TGTBT). */
+export const MODBUS_READ_CODES: number[] = [10, 11, 12, 13, 14, 15, 20, 21, 22, 23, 24, 25, 40, 41, 42, 43, 126];
+/** Types ModbusClientEms reads that EMS does not offer `modbus_read` for — manual entry only (the
+ *  read rides a carrier meter's params override). QNG16 (73) is left out: it needs the circuit from
+ *  the counter number ("…-K"), and the on-demand reader always sends "XXX", so it can only return null. */
+export const MANUAL_ONLY_CODES: number[] = [74, 489];
+/** Every type the manual picker may send. Mirrored in supabase/functions/field-ops/handler.ts. */
+export const READER_TYPE_CODES: number[] = [...MODBUS_READ_CODES, ...MANUAL_ONLY_CODES];
 
-/** The EMS Modbus types, for the manual-mode picker. */
+/** The EMS Modbus types, for the manual-mode picker (ModbusClientEms MeterTypeCodes.cs). */
 export const MODBUS_TYPES: Array<{ code: number; name: string }> = [
   { code: 10, name: 'Satec EM133' }, { code: 11, name: 'Satec 133-LR' }, { code: 12, name: 'Satec PM135' },
   { code: 13, name: 'Satec 175/135 HV' }, { code: 14, name: 'Satec L123' }, { code: 15, name: 'Satec BFM II' },
@@ -26,6 +32,7 @@ export const MODBUS_TYPES: Array<{ code: number; name: string }> = [
   { code: 23, name: 'Carlo Gavazzi EM300' }, { code: 24, name: 'Carlo Gavazzi EM341' }, { code: 126, name: 'Carlo Gavazzi EM331' },
   { code: 25, name: 'ABB B23/B24' }, { code: 40, name: 'Fineco EM418' }, { code: 41, name: 'Fineco EM437-X' },
   { code: 42, name: 'Fineco EM737' }, { code: 43, name: 'Fineco EM737 Direct' },
+  { code: 74, name: 'QNG33 (פיילוט)' }, { code: 489, name: 'Fineco EM115' },
 ];
 
 export type Field = 'F1' | 'F2' | 'F3' | 'FT' | 'R1' | 'R2' | 'R3' | 'RT' | 'I1' | 'I2' | 'I3' | 'V1' | 'V2' | 'V3' | 'PF' | 'CT';
@@ -120,7 +127,7 @@ export function parsePing(data: unknown): PingResult | null {
 // ───────────────────────────── L0 corrections (the version-checked table) ─────────────────────────────
 
 /** The ModbusClient build the table was written against, and the marker that switches it off. */
-export const CORRECTIONS_BASE = 'ModbusClient master 134262c (12.7.26)';
+export const CORRECTIONS_BASE = 'ModbusClientEms 9530518 (26.11.26)';
 export const FIXED_UNITS_MARKER = 'eng-v2';
 
 export interface Corrected {
@@ -133,8 +140,11 @@ export interface Corrected {
   corrected: Field[];
 }
 
-const SATEC = [9, 17, 19, 30, 32];
-const FINECO = [38, 39, 40, 41, 45];
+// Keyed by EMS meter_types.code (the reader's MeterType since ModbusClientEms).
+const SATEC = [10, 11, 12, 13, 14];
+// Fineco whose PF still arrives as 0: EM418 keeps the `(int)` cast, EM115 never reads PF.
+// ModbusClientEms fixed EM437-X / EM737 (PF now a float), so a 0 there is a real 0.
+const FINECO_PF_ZERO = [40, 489];
 const ENERGY: Field[] = ['F1', 'F2', 'F3', 'FT', 'R1', 'R2', 'R3', 'RT'];
 const hasFraction = (xs: Array<number | null | undefined>) => xs.some(x => x != null && Math.abs(x - Math.round(x)) > 1e-9);
 
@@ -161,14 +171,14 @@ export const CORRECTIONS: Correction[] = [
   },
   {
     // S2: Satec PF comes raw (1000 = 1.000).
-    id: 'S2', models: [...SATEC, 8],
+    id: 'S2', models: [...SATEC, 15],
     apply(v, out) {
       if (v.PF != null && Math.abs(v.PF) > 1.5) { v.PF = v.PF / 1000; out.corrected.push('PF'); out.notes.push('PF תוקן ÷1000'); }
     },
   },
   {
     // S3: BFM II — resolution forced "low": V in device units (2354 = 235.4 V); I units unknown.
-    id: 'S3', models: [8],
+    id: 'S3', models: [15],
     apply(v, out) {
       for (const f of ['V1', 'V2', 'V3'] as Field[]) if (v[f] != null) { v[f] = v[f]! / 10; out.corrected.push(f); }
       out.unverified.push('I1', 'I2', 'I3');
@@ -176,27 +186,27 @@ export const CORRECTIONS: Correction[] = [
     },
   },
   {
-    // S4: QNG1 — ModbusClient already multiplies I by the device CT, and EMS then applies cm. Possible double CT.
-    id: 'S4', models: [36],
+    // S4: QNG1 / QNG33 — the reader already multiplies I by the device CT, and EMS then applies cm. Possible double CT.
+    id: 'S4', models: [20, 74],
     apply(_v, out) {
       out.unverified.push('I1', 'I2', 'I3');
-      out.notes.push('QNG1: הזרם אולי מוכפל ב-CT פעמיים — לא מאומת מול מד צבת');
+      out.notes.push('QNG1/QNG33: הזרם אולי מוכפל ב-CT פעמיים — לא מאומת מול מד צבת');
     },
   },
   {
-    // S6: Fineco PF is `(int)float` → always 0. Show "—", never "0".
-    id: 'S6', models: FINECO,
+    // S6: Fineco EM418 PF is `(int)float` → always 0; EM115 has no PF. Show "—", never "0".
+    id: 'S6', models: FINECO_PF_ZERO,
     apply(v, out) { if (v.PF === 0) { v.PF = null; out.notes.push('Fineco: PF לא נקרא (באג ModbusClient)'); } },
   },
 ];
 
 /** L0: apply the model's corrections, unless the reply says ModbusClient already fixed itself. */
-export function correct(raw: Values, legacyType: number | null, units: string | null): Corrected {
+export function correct(raw: Values, typeCode: number | null, units: string | null): Corrected {
   const out: Corrected = { values: { ...raw }, notes: [], unverified: [], corrected: [] };
   if (units === FIXED_UNITS_MARKER) return out;
   if (units != null) { out.notes.push(`יחידות "${units}" לא מוכרות — מוצג כפי שהתקבל`); return out; }
-  if (legacyType == null) return out;
-  for (const c of CORRECTIONS) if (c.models.includes(legacyType)) c.apply(out.values, out);
+  if (typeCode == null) return out;
+  for (const c of CORRECTIONS) if (c.models.includes(typeCode)) c.apply(out.values, out);
   return out;
 }
 
@@ -246,8 +256,8 @@ export function formatValue(kind: Kind | 'kw', x: number | null | undefined): st
 export interface Row { key: Field | 'kW'; label: string; unit: string; device: string; shown: string; unverified: boolean; corrected: boolean }
 
 /** parse → correct → scale → the strings the page renders. Rows with no device value are dropped (the old page's rule). */
-export function buildRows(entry: QueryMessage, meter: Pick<EmsModbusMeter, 'cm' | 'vm' | 'pm' | 'typePm' | 'typeCode'> | null, legacyType: number | null): { rows: Row[]; notes: string[]; mult: Multipliers } {
-  const c = correct(entry.values, legacyType, entry.units);
+export function buildRows(entry: QueryMessage, meter: Pick<EmsModbusMeter, 'cm' | 'vm' | 'pm' | 'typePm' | 'typeCode'> | null, typeCode: number | null): { rows: Row[]; notes: string[]; mult: Multipliers } {
+  const c = correct(entry.values, typeCode, entry.units);
   const m = multipliers(meter);
   const s = scale(c.values, m);
   const rows: Row[] = [];
@@ -295,7 +305,7 @@ export function outcome(log: ModbusOpLog | null): Outcome {
     case 'ok': return { kind: 'ok', entries: p.entries };
     case 'error': return { kind: 'fail', message: p.detail, hint: /timeout/i.test(p.detail) ? TIMEOUT_HINT : undefined };
     case 'null': return { kind: 'fail', message: 'המונה לא החזיר נתונים — ייתכן שסוג המונה ב-EMS שגוי' };
-    case 'empty': return { kind: 'fail', message: 'סוג המונה לא נתמך ב-ModbusClient' };
+    case 'empty': return { kind: 'fail', message: 'סוג המונה לא נתמך בקורא המודבוס' };
     default: return { kind: 'fail', message: 'תשובה לא מוכרת מ-ModbusClient' };
   }
 }

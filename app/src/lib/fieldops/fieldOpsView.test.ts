@@ -105,7 +105,7 @@ describe('errorText', () => {
     expect(errorText({ code: 'timeout' })).toContain('לא ענה בזמן');
     expect(errorText({ code: 'ems-forbidden' })).toBe('אין לך הרשאה לפעולות מונה ב-EMS');
     expect(errorText({ code: 'no-ip' })).toBe('למונה אין כתובת IP ב-EMS');
-    expect(errorText({ code: 'no-type-map' })).toBe('סוג המונה ב-EMS לא ממופה ל-ModbusClient');
+    expect(errorText({ code: 'no-type-map' })).toBe('סוג המונה ב-EMS לא נתמך בקורא המודבוס');
     expect(errorText({ code: 'ems-bad-request', detail: 'raw EMS text' })).toBe('EMS דחה את הבקשה');
     expect(errorText({ code: 'ems-error', detail: 'שגיאה בתקשורת עם EMS' })).toBe('שגיאה בתקשורת עם EMS');
     expect(errorText({ code: 'forbidden: staff only' })).toBe('הדף פתוח לצוות בלבד');

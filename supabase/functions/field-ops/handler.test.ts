@@ -1,7 +1,7 @@
 // Deno unit tests for field-ops (offline: fetch + pass verifier are fakes).
 //   deno test supabase/functions/field-ops/handler.test.ts
 // IPs are documentation-range (RFC 5737) only — the repo is public.
-import { clearIndexCache, handle, isForbiddenIp, isIPv4, overrideParams, staffGate, validate, type Deps } from "./handler.ts";
+import { badRequestCode, clearIndexCache, handle, isForbiddenIp, isIPv4, overrideParams, staffGate, validate, type Deps } from "./handler.ts";
 
 function eq(a: unknown, b: unknown, msg = "") {
   const x = JSON.stringify(a), y = JSON.stringify(b);
@@ -72,6 +72,11 @@ Deno.test("validate: modes, UUIDs, ranges, no extra fields", () => {
   eq(validate({ mode: "read", ip: "192.0.2.10", unit: 1.5, typeCode: 12 }).ok, false);
   eq(validate({ mode: "read", ip: "192.0.2.10", unit: "3", typeCode: 12 }).ok, false);
   eq(validate({ mode: "read", ip: "192.0.2.10", typeCode: 99 }), { ok: false, error: "typeCode is not a Modbus meter type" });
+  // ModbusClientEms (26.11): EMS codes only. QNG33 74 / EM115 489 are manual-only; QNG16 73 and legacy-only codes are refused.
+  ok(validate({ mode: "read", ip: "192.0.2.10", typeCode: 74 }).ok);
+  ok(validate({ mode: "read", ip: "192.0.2.10", typeCode: 489 }).ok);
+  eq(validate({ mode: "read", ip: "192.0.2.10", typeCode: 73 }).ok, false);
+  eq(validate({ mode: "read", ip: "192.0.2.10", typeCode: 37 }).ok, false);
   eq(validate({ mode: "read", ip: "192.0.2.10" }), { ok: false, error: "typeCode required for an unregistered ip" });
   eq(validate({ mode: "read", meterId: M1, unit: 2 }), { ok: false, error: "unit needs ip" });
   eq(validate({ mode: "ping", ip: "192.0.2.10", unit: 2 }), { ok: false, error: "unexpected field: unit" });
@@ -92,7 +97,10 @@ Deno.test("overrideParams sends only what differs, only the three keys", () => {
   const c = { ipAddress: "192.0.2.10", deviceNumber: "3", type: { code: 12 } };
   eq(overrideParams(c, { ip: "192.0.2.10", unit: 3 }, "read"), {});
   eq(overrideParams(c, { ip: "192.0.2.10", unit: 4 }, "read"), { meterDeviceId: 4 });
-  eq(overrideParams(c, { ip: "198.51.100.7", unit: 1, typeCode: 25 }, "read"), { meterIpAddress: "198.51.100.7", meterDeviceId: 1, meterModbusType: "37" });
+  // The reader takes the EMS code as-is since 26.11 (was the legacy 37 for ABB).
+  eq(overrideParams(c, { ip: "198.51.100.7", unit: 1, typeCode: 25 }, "read"), { meterIpAddress: "198.51.100.7", meterDeviceId: 1, meterModbusType: "25" });
+  eq(overrideParams(c, { ip: "198.51.100.7", unit: 1, typeCode: 40 }, "read").meterModbusType, "40");
+  eq(overrideParams(c, { ip: "198.51.100.7", unit: 1, typeCode: 74 }, "read").meterModbusType, "74");
   eq(overrideParams(c, { ip: "198.51.100.7" }, "ping"), { meterIpAddress: "198.51.100.7" });
 });
 
@@ -128,7 +136,13 @@ Deno.test("manual read of an unregistered IP: carrier meter + override, no meter
   eq(d.meter, null);
   eq(d.override, ["meterIpAddress", "meterDeviceId", "meterModbusType"]);
   const exec = calls.find((c) => c.url.includes("/execute"))!;
-  eq(JSON.parse(String(exec.init.body)), { params: { meterIpAddress: "198.51.100.7", meterDeviceId: 2, meterModbusType: "33" } });
+  eq(JSON.parse(String(exec.init.body)), { params: { meterIpAddress: "198.51.100.7", meterDeviceId: 2, meterModbusType: "22" } });
+});
+
+Deno.test("badRequestCode: EMS's old and new 'type not readable' messages both map to no-type-map", () => {
+  eq(badRequestCode("No MODBUS meter type mapping for meter type 1"), "no-type-map");
+  eq(badRequestCode("Meter type 1 is not supported by the MODBUS reader"), "no-type-map");
+  eq(badRequestCode("Meter has no IP address"), "no-ip");
 });
 
 Deno.test("manual read of a registered IP+unit through its meter: no override, context returned", async () => {
