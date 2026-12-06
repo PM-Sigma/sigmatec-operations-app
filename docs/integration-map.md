@@ -184,7 +184,7 @@ vocabulary is the `SigmaEvent` union in `app/src/bridge.ts` — a name outside i
 | `#sigma-page-bar` | :147 | app/src/main.tsx:307<br>app/src/shell/PageBar.tsx:100 |
 | `#sigma-presenter` | :696 | app/src/islands/Presenter.tsx:1173<br>app/src/main.tsx:463 |
 | `#sigma-pushlog` | :356 | app/src/islands/PushLog.tsx:183<br>app/src/main.tsx:253 |
-| `#sigma-readings` | :418 | app/src/islands/ReadingsPull.tsx:622<br>app/src/lib/readingsWatch.ts:163 |
+| `#sigma-readings` | :418 | app/src/islands/ReadingsPull.tsx:627<br>app/src/lib/readingsWatch.ts:163 |
 | `#sigma-refresh` | :715 | app/src/components/PullToRefresh.tsx:192<br>app/src/main.tsx:119 |
 | `#sigma-relogin` | :712 | app/src/components/ReLoginSheet.tsx:143 |
 | `#sigma-settings` | :682 | app/src/islands/Settings.tsx:453<br>app/src/main.tsx:339 |
@@ -223,7 +223,7 @@ vocabulary is the `SigmaEvent` union in `app/src/bridge.ts` — a name outside i
 | `products` | db/inventory_pool.sql | app/src/islands/InventoryStrip.tsx:117<br>app/src/islands/InventoryStrip.tsx:179<br>app/src/lib/inventoryApi.ts:51<br>…+2 |
 | `push_log` | db/push_log.sql | app/src/lib/pushLog.ts:84<br>supabase/functions/push-send/index.ts:249<br>supabase/functions/push-send/index.ts:304<br>…+6 |
 | `push_subscriptions` | db/push_subscriptions.sql | app/src/islands/Attendance.tsx:412<br>app/src/lib/teamStatus.ts:43<br>supabase/functions/push-send/index.ts:286<br>…+1 |
-| `reading_runs` | db/citymind_arad_multi.sql | app/src/lib/readingsApi.ts:78<br>app/src/lib/readingsApi.ts:87<br>app/src/lib/readingsApi.ts:95<br>…+37 |
+| `reading_runs` | db/citymind_arad_multi.sql | app/src/lib/readingsApi.ts:78<br>app/src/lib/readingsApi.ts:88<br>app/src/lib/readingsApi.ts:96<br>…+37 |
 | `reading_sites` | db/readings_pull.sql | app/src/lib/readingsApi.ts:62<br>supabase/functions/push-send/index.ts:750<br>supabase/functions/readings-fetch/index.ts:95<br>…+9 |
 | `reading_sources` | db/readings_pull.sql | app/src/lib/readingsApi.ts:70<br>supabase/functions/readings-fetch/index.ts:104 |
 | `reading_values` | db/readings_pull.sql | supabase/functions/readings-fetch/index.ts:222<br>supabase/functions/readings-fetch/index.ts:285<br>supabase/functions/readings-fetch/index.ts:291<br>…+1 |

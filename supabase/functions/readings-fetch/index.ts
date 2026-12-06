@@ -42,7 +42,7 @@ import {
 } from "./dispatch.mjs";
 import {
   addDaysIso, badRunDate, cronAlertDue, cronDecision, cronFirstRunDue, cronWindowOpen, dedupeDecision, emsSyncDecision,
-  errText, fileNames, israelNow, israelYesterday, retentionCutoff, runStatus, STUCK_MS, storagePaths, valuesCutoff,
+  errText, fileNames, israelNow, israelYesterday, keepMonthEnd, retentionCutoff, runStatus, STUCK_MS, storagePaths, valuesCutoff,
 } from "./helpers.js";
 
 declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void };
@@ -628,9 +628,11 @@ async function maintenance(now: Date) {
   for (const s of sites || []) {
     // by when the run was PULLED (started_at), so a manual pull of an old date is kept like any other (עידן 19.11)
     const keepFrom = new Date(now.getTime() - (s.retention_days || 35) * 86400000).toISOString();
-    const { data: old } = await sb.from("reading_runs").select("id,readings_file,exceptions_file,raw_file")
+    const { data: rows } = await sb.from("reading_runs").select("id,reading_date,started_at,readings_file,exceptions_file,raw_file")
       .eq("site_id", s.id).lt("started_at", keepFrom);
-    if (!old?.length) continue;
+    // month-end days are what the monthly closing needs: kept MONTH_END_KEEP_DAYS from the pull (עידן 6.12)
+    const old = (rows || []).filter((r: any) => !keepMonthEnd(r.reading_date, r.started_at, now));
+    if (!old.length) continue;
     const files = old.flatMap((r: any) => [r.readings_file, r.exceptions_file, r.raw_file]).filter(Boolean);
     if (files.length) await sb.storage.from("readings").remove(files);
     await sb.from("reading_runs").delete().in("id", old.map((r: any) => r.id));

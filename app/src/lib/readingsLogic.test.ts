@@ -271,14 +271,15 @@ describe('oldManualGroups — manual pulls older than the history window', () =>
     expect(since).toBe('2026-09-27');
     expect(HISTORY_DAYS).toBe(35);
   });
-  it('keeps only manual runs strictly before the window; cron and in-window runs are left to the history', () => {
+  it('keeps runs strictly before the window, manual AND scheduled; in-window runs are left to the history', () => {
     const g = oldManualGroups([
       run({ id: 'a', trigger: 'manual', reading_date: '2026-09-24' }),
       run({ id: 'b', trigger: 'cron', reading_date: '2026-09-24' }),
       run({ id: 'c', trigger: 'manual', reading_date: since }),
       run({ id: 'd', trigger: 'manual', reading_date: '2026-09-26' }),
     ], since);
-    expect(g.map(x => x.run.id).sort()).toEqual(['a', 'd']);
+    expect(g.map(x => x.run.id).sort()).toEqual(['a', 'd']);   // b (cron) shares a's date: a is the newer-started one
+    expect(g.find(x => x.date === '2026-09-24')!.count).toBe(2);
   });
   it('dedupes a date: latest run shown, count and the older ones kept', () => {
     const g = oldManualGroups([
@@ -300,6 +301,6 @@ describe('oldManualGroups — manual pulls older than the history window', () =>
     expect(g.map(x => x.date)).toEqual(['2026-09-24', '2026-08-01']);
     expect(g[0].needsUpload).toBe(false);
     expect(oldManualGroups([], since)).toEqual([]);
-    expect(oldManualGroups([run({ trigger: 'cron', reading_date: '2026-01-01' })], since)).toEqual([]);
+    expect(oldManualGroups([run({ trigger: 'cron', reading_date: '2026-01-01' })], since)).toHaveLength(1);
   });
 });

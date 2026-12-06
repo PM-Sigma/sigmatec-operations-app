@@ -220,7 +220,7 @@ export interface OldManualGroup { date: string; run: ReadingRun; older: ReadingR
 export function oldManualGroups(runs: ReadingRun[], since: string): OldManualGroup[] {
   const byDate = new Map<string, ReadingRun[]>();
   for (const r of runs) {
-    if (r.trigger !== 'manual' || r.reading_date >= since) continue;
+    if (r.reading_date >= since) continue;   // any trigger: an old scheduled run is shown too (6.12)
     const l = byDate.get(r.reading_date) ?? [];
     l.push(r);
     byDate.set(r.reading_date, l);

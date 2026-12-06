@@ -240,7 +240,7 @@ function RunPanel({ run, site, sourceIds, onChanged, onLatest, isFocus }: {
 /** חולדה: `run` (server fans out to the sources). CityMind: `dispatch` (a GitHub runner fills the row). */
 const pullDay = (site: ReadingSite, date: string) => (siteMode(site).dispatch ? dispatchRun : startRun)(site.kibbutz, date);
 
-function ManualRun({ site, runs, since, sourceNames, onStarted }: { site: ReadingSite; runs: ReadingRun[]; since: string; sourceNames: string[]; onStarted: () => Promise<unknown> }) {
+function ManualRun({ site, runs, since, sourceNames, onStarted }: { site: ReadingSite; runs: ReadingRun[]; since: string; sourceNames: string[]; onStarted: (runId: string, existing: boolean) => Promise<unknown> }) {
   const cm = siteMode(site).dispatch;
   const max = yesterdayIL();
   const [date, setDate] = React.useState(max);
@@ -255,9 +255,10 @@ function ManualRun({ site, runs, since, sourceNames, onStarted }: { site: Readin
     if (!date || date > max) return;
     setStarting(true);
     try {
-      const { run_id } = await pullDay(site, date);
-      trackRun({ id: run_id, kibbutz: site.kibbutz, manual: true });
-      await onStarted();          // stay optimistic until the polled row shows the run
+      const { run_id, existing } = await pullDay(site, date) as { run_id: string; existing?: boolean };
+      if (existing) toast('היום הזה כבר נמשך — פתחתי את המשיכה הקיימת');
+      else trackRun({ id: run_id, kibbutz: site.kibbutz, manual: true });
+      await onStarted(run_id, !!existing);   // stay optimistic until the polled row shows the run
     } catch (e) { toastFailure(e, undefined, 'התחלת המשיכה נכשלה'); }
     finally { setStarting(false); }
   };
@@ -290,7 +291,7 @@ function ManualRun({ site, runs, since, sourceNames, onStarted }: { site: Readin
       </div>
       {!!date && date < since && (
         <span data-testid="readings-old-hint" className="text-[length:var(--fs-body-sm)] text-muted-foreground">
-          תאריך ישן מחלון ההיסטוריה — המשיכה תופיע למטה תחת ״משיכות ידניות לתאריכים קודמים״.
+          תאריך ישן מחלון ההיסטוריה — המשיכה תופיע למטה תחת ״משיכות לתאריכים קודמים״.
         </span>
       )}
       {view.phase === 'optimistic' && (
@@ -579,7 +580,11 @@ function ReadingsInner() {
       {canPull(mode) && (
         <SectionBlock title="הרצה ידנית">
           <ManualRun site={site} runs={everyRun} since={since} sourceNames={(srcQ.data || []).map(s => s.name)}
-            onStarted={() => qc.refetchQueries({ queryKey: ['readings', 'runs'] })} />
+            onStarted={async (runId, existing) => {
+              await qc.refetchQueries({ queryKey: ['readings'] });
+              // an existing run (often an old day) is opened at the top, never left invisible (6.12)
+              if (existing) { setFocusId(runId); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+            }} />
         </SectionBlock>
       )}
 
@@ -594,7 +599,7 @@ function ReadingsInner() {
       </SectionBlock>
 
       {oldGroups.length > 0 && (
-        <SectionBlock title="משיכות ידניות לתאריכים קודמים" count={oldGroups.length}>
+        <SectionBlock title="משיכות לתאריכים קודמים" count={oldGroups.length}>
           <div className="divide-y divide-border" data-testid="readings-old-manual">
             {oldGroups.map(g => (
               <OldManualItem key={g.date} g={g} flashId={flashId} pulling={pulling} manual={canPull(mode)} raw={!mode.manual} requireCheck={mode.requireCheck}

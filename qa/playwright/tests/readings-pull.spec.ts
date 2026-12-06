@@ -393,7 +393,7 @@ const oldRuns = (): Row[] => [
   base({ id: 'old-2', reading_date: day(60), trigger: 'manual', started_by: 'עידן', started_at: '2026-10-15T08:00:00Z' }),
   base({ id: 'old-3', reading_date: day(60), trigger: 'manual', started_by: 'עידן', started_at: '2026-11-01T08:11:00Z' }),
   base({ id: 'old-other', reading_date: day(100), trigger: 'manual', started_by: 'מתניה', started_at: '2026-10-20T08:00:00Z', uploaded: true, uploaded_by: 'מתניה' }),
-  base({ id: 'old-cron', reading_date: day(70), trigger: 'cron', started_at: '2026-09-01T04:00:00Z' }),   // cron: never in this section
+  base({ id: 'old-cron', reading_date: day(70), trigger: 'cron', started_at: '2026-09-01T04:00:00Z' }),   // an old scheduled run IS listed (6.12)
 ];
 
 test('old manual pulls: a section lists them (deduped per date, latest first, N משיכות + expander) with the same actions', async ({ page }, ti) => {
@@ -402,9 +402,9 @@ test('old manual pulls: a section lists them (deduped per date, latest first, N 
   await installReadings(page, S);
   await openPage(page);
 
-  await expect(page.getByText('משיכות ידניות לתאריכים קודמים')).toBeVisible();
+  await expect(page.getByText('משיכות לתאריכים קודמים')).toBeVisible();
   const items = page.getByTestId('readings-old-manual-item');
-  await expect(items).toHaveCount(2);                                   // 2 dates; the cron run is excluded
+  await expect(items).toHaveCount(3);                                   // 3 dates, the old scheduled run included
   await expect(items.first().locator('[data-run-id]').first()).toHaveAttribute('data-run-id', 'old-3');   // newest started first
   await expect(items.first().getByText('(3 משיכות)')).toBeVisible();
   await expect(items.nth(1).getByTestId('readings-old-manual-more')).toHaveCount(0);
@@ -435,13 +435,13 @@ test('old manual pulls: a section lists them (deduped per date, latest first, N 
 });
 
 test('old manual pulls: no section when there are none', async ({ page }, ti) => {
-  const S: Mock = { runs: [...history(), oldRuns()[4]], calls: [] };
+  const S: Mock = { runs: history(), calls: [] };
   const { rec } = await boot(page, ti, { who: 'עידן' });
   await installReadings(page, S);
   await openPage(page);
   await expect(page.getByTestId('readings-history-row').first()).toBeVisible();
   await expect(page.getByTestId('readings-old-manual')).toHaveCount(0);
-  await expect(page.getByText('משיכות ידניות לתאריכים קודמים')).toHaveCount(0);
+  await expect(page.getByText('משיכות לתאריכים קודמים')).toHaveCount(0);
   expectNoConsoleErrors(rec);
 });
 

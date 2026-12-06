@@ -7,6 +7,15 @@ All notable changes to the **Sigmatec Operations App**. Format follows
 > doc file + [backlog.md](backlog.md) state. Full session detail is captured automatically by
 > claude-mem (search with the `mem-search` skill).
 
+## 2026-12-06 - Readings: an existing old pull opens instead of "nothing happens"; month-end runs kept (2.201, edge fn readings-fetch)
+- עידן: pulling כנרת 31.10 said "success" and showed nothing. The 31.10 run already existed (scheduled, pulled 1.11) but the page
+  hid scheduled runs older than the 35-day window, and `dispatch` answered `existing`.
+- Fix: the old-dates section lists old runs of ANY trigger (renamed "משיכות לתאריכים קודמים"); a "משוך" that finds an existing run
+  toasts "היום הזה כבר נמשך" and opens that run at the top.
+- Cleanup keeps month-end runs (last day of a month) 400 days from the pull (`keepMonthEnd`, helpers.js) — the 31.10 run was due
+  to be deleted on 7.12. Other runs: 35 days from the pull, as before.
+- Rollback: revert + redeploy readings-fetch.
+
 ## 2026-11-29 - קריאות IP on the new Modbus collector, EMS type codes (branch feat/modbus-ems)
 - **Why:** the reader behind EMS `/read-meter` is now ModbusClientEms (26.11): `MeterType` is the EMS meter_types.code, and EMS
   (prod 26.11, ac470dee0) stopped translating to legacy codes. Our field-ops function still sent the LEGACY code in the manual

@@ -2,7 +2,7 @@
 //   node test-readings-fetch-modes.mjs
 import assert from 'node:assert';
 import {
-  israelNow, israelYesterday, addDaysIso, cronAlertDue, badRunDate, cronWindowOpen, retentionCutoff, valuesCutoff, dedupeDecision,
+  israelNow, israelYesterday, addDaysIso, cronAlertDue, keepMonthEnd, badRunDate, cronWindowOpen, retentionCutoff, valuesCutoff, dedupeDecision,
   fileNames, storagePaths, emsSyncDecision, errText, ERR_TEXT, allSourcesDone, runStatus, cronDecision, readingsPush,
 } from './supabase/functions/readings-fetch/helpers.js';
 import { buildRun, applyEmsValidation } from './supabase/functions/readings-fetch/logic.js';
@@ -152,3 +152,13 @@ t('cronAlertDue: a scheduled failure alerts only from D+2 (a whole day of retrie
   assert.strictEqual(cronAlertDue('2026-10-31', now), true);   // D+2: alert
 });
 console.log(`OK test-readings-fetch-modes.mjs - ${n} groups`);
+
+// month-end runs survive the 35-day cleanup (6.12)
+{
+  const now = new Date('2026-12-06T08:00:00Z');
+  assert.strictEqual(keepMonthEnd('2026-10-31', '2026-11-01T09:40:00Z', now), true, '31.10 pulled 1.11 is kept');
+  assert.strictEqual(keepMonthEnd('2026-02-28', '2026-03-01T09:40:00Z', now), true, 'Feb end');
+  assert.strictEqual(keepMonthEnd('2026-10-30', '2026-10-31T09:40:00Z', now), false, 'not a month-end');
+  assert.strictEqual(keepMonthEnd('2025-09-30', '2025-10-01T09:00:00Z', now), false, 'older than 400 days');
+  console.log('  ok keepMonthEnd');
+}

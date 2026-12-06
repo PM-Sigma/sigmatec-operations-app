@@ -81,10 +81,11 @@ export async function fetchRuns(siteId: string, sinceDate: string): Promise<Read
   return (data || []) as unknown as ReadingRun[];
 }
 
-/** Manual pulls of a site for days BEFORE `beforeDate` (older than the history window), newest started first. */
+/** Pulls (manual OR scheduled) of a site for days BEFORE `beforeDate` (older than the history window), newest started first.
+ *  A scheduled run of an old day is still kept 35 days from when it ran; hiding it made "משוך" for that day look like a no-op (עידן 6.12). */
 export async function fetchOldManualRuns(siteId: string, beforeDate: string): Promise<ReadingRun[]> {
   const sb = await getSupabase();
-  const { data, error } = await sb.from('reading_runs').select(RUN_COLS).eq('site_id', siteId).eq('trigger', 'manual')
+  const { data, error } = await sb.from('reading_runs').select(RUN_COLS).eq('site_id', siteId)
     .lt('reading_date', beforeDate).order('started_at', { ascending: false }).limit(200);
   if (error) throw error;
   return (data || []) as unknown as ReadingRun[];

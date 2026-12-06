@@ -55,6 +55,10 @@ export function cronWindowOpen(now = new Date()) {
 }
 
 /** Runs older than these dates (by reading_date) are deleted. */
+export const MONTH_END_KEEP_DAYS = 400;
+/** A run of the LAST day of a month is kept MONTH_END_KEEP_DAYS from its pull (monthly closing reads month-ends). */
+export const keepMonthEnd = (date, startedAt, now = new Date()) =>
+  addDaysIso(String(date).slice(0, 10), 1).endsWith('-01') && Date.parse(startedAt) > now.getTime() - MONTH_END_KEEP_DAYS * 86400000;
 export const retentionCutoff = (now = new Date(), days = 35) => addDaysIso(israelNow(now).date, -days);
 export const valuesCutoff = (now = new Date()) => retentionCutoff(now, VALUES_RETENTION_DAYS);
 
