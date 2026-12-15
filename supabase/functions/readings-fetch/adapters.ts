@@ -1,6 +1,8 @@
 // Meter-reading source adapters (SpeedNet, DataSense). Port of miltel_daily.py.
 // Errors are ReadingsError with a code; messages never contain credentials.
 
+import { snPageError } from "./helpers.js";
+
 export type ErrCode = "AUTH" | "DOWN" | "CHANGED" | "QUOTA" | "STALE";
 export class ReadingsError extends Error {
   constructor(public code: ErrCode, message: string) { super(message); this.name = "ReadingsError"; }
@@ -75,8 +77,7 @@ async function snLogin(user: string, pass: string): Promise<Jar> {
   }));
   const t = decode(await r.arrayBuffer());
   if (!/name="MG_UserID"\s*>\s*(\d+)/.test(t)) {
-    if (t.includes("Invalid User ID")) throw new ReadingsError("AUTH", "SpeedNet: bad user/password");
-    throw new ReadingsError("CHANGED", "SpeedNet: sites page not returned (HTTP " + r.status + ": " + t.replace(/\s+/g, " ").slice(0, 160) + ")");
+    throw new ReadingsError(snPageError(t), "SpeedNet: sites page not returned (HTTP " + r.status + ": " + t.replace(/\s+/g, " ").slice(0, 160) + ")");
   }
   return jar;
 }
@@ -122,8 +123,9 @@ export async function speednet(user: string, pass: string, siteId: string, day: 
       APPNAME: "MySpeedNet", PrgName: "meterReading", Arguments: "SiteID,FromDate,ToDate,ExportDate,Button",
       SiteID: siteId, FromDate: us(from), ToDate: us(nxt), ExportDate: us(nxt), Button: "E",
     }), 90000);
-    const m = /url=([^"'>\s]+)/i.exec(decode(await r.arrayBuffer()));
-    if (!m) throw new ReadingsError("CHANGED", "SpeedNet: no export url returned for site " + siteId);
+    const page = decode(await r.arrayBuffer());
+    const m = /url=([^"'>\s]+)/i.exec(page);
+    if (!m) throw new ReadingsError(snPageError(page), "SpeedNet: no export url returned for site " + siteId);
     await sleep(2000 + 3000 * attempt);
     const u = new URL(m[1], SN);
     u.searchParams.set("nocache", String(Date.now() / 1000));
@@ -265,13 +267,13 @@ const SN_BROWSER_CODE = `export default async function ({ page, context }) {
     const SN = '/Scripts9/mgrqispi94.dll';
     const post = async (o) => { const r = await fetch(SN, { method: 'POST', body: new URLSearchParams(o) }); return [r.status, await r.text()]; };
     const [ls, lt] = await post({ AppName: 'MySpeedNet', PrgName: 'login', Arguments: 'ID,pws,type,ipaddress', ID: user, pws: pass, type: 'W', ipaddress: '' });
-    if (!lt.includes('MG_UserID')) return { error: lt.includes('Invalid User ID') ? 'auth' : 'changed:' + ls };
+    if (!lt.includes('MG_UserID')) return { error: 'login ' + ls, html: lt.slice(0, 2000) };
     let text = '';
     for (let a = 0; a < 6; a++) {
       const [es, et] = await post({ APPNAME: 'MySpeedNet', PrgName: 'meterReading', Arguments: 'SiteID,FromDate,ToDate,ExportDate,Button',
         SiteID: siteId, FromDate: days.from[a], ToDate: days.to, ExportDate: days.to, Button: 'E' });
       const ui = et.toLowerCase().indexOf('url=');
-      if (ui < 0) return { error: 'changed:export ' + es };
+      if (ui < 0) return { error: 'export ' + es, html: et.slice(0, 2000) };
       let href = ''; for (const ch of et.slice(ui + 4)) { if (ch === '"' || ch === "'" || ch === '>' || ch.trim() === '') break; href += ch; }
       await new Promise(r => setTimeout(r, 2000 + 3000 * a));
       const u = new URL(href, location.origin + SN); u.searchParams.set('nocache', String(Date.now()));
@@ -307,9 +309,8 @@ export async function speednetViaBrowser(user: string, pass: string, siteId: str
   let j: any;
   try { j = JSON.parse(txt); } catch { throw new ReadingsError("CHANGED", "Browserless (SpeedNet) non-JSON: " + txt.slice(0, 200)); }
   if (j?.data && typeof j.data === "object") j = j.data;
-  if (j?.error === "auth") throw new ReadingsError("AUTH", "SpeedNet: bad user/password");
   if (j?.error === "stale") throw new ReadingsError("STALE", "SpeedNet export never became fresh for " + day);
-  if (typeof j?.csv !== "string") throw new ReadingsError("CHANGED", "SpeedNet via browser: " + String(j?.error || txt.slice(0, 200)));
+  if (typeof j?.csv !== "string") throw new ReadingsError(snPageError(j?.html), "SpeedNet via browser: " + String(j?.error || txt.slice(0, 200)));
   return parseSpeednetCsv(j.csv);
 }
 

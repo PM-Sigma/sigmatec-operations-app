@@ -7,6 +7,16 @@ All notable changes to the **Sigmatec Operations App**. Format follows
 > doc file + [backlog.md](backlog.md) state. Full session detail is captured automatically by
 > claude-mem (search with the `mem-search` skill).
 
+## 2026-12-15 - Readings (חולדה): SpeedNet outage named correctly + missed days completed (branch fix/readings-speednet-outage, NOT deployed)
+- **Found:** the 3 accounts (SpeedNet 195 meters, DataSense 51, DataSense 2 4) pulled fine 29.11-13.12. On 15.12 SpeedNet's own server answered
+  every login with "Magic eDeveloper ... Broker not responding (-105)" (HTTP 200); the app called it CHANGED "מבנה האתר השתנה".
+- **Fix 1:** `snPageError` (helpers.js) - that page is DOWN "האתר לא זמין", in both the login and the export step.
+- **Fix 2:** `backfillRun` - the cron only ever retried yesterday inside 07:00-08:45, so a day the site was down all morning stayed incomplete
+  (20.11, 26.11, 27.11, 14.12). Now, once yesterday's run is ok, it completes older incomplete cron days (30 days back), one at a time,
+  one try a day per date, only the failed sources, with no push.
+- Tests: test-readings-fetch-modes (2 new), all test-readings-*, deno check. Not run against the live sites (SpeedNet down).
+- Deploy: readings-fetch only (no app build, no SQL). Rollback: redeploy readings-fetch from the previous commit.
+
 ## 2026-12-06 - Readings: an existing old pull opens instead of "nothing happens"; month-end runs kept (2.201, edge fn readings-fetch)
 - עידן: pulling כנרת 31.10 said "success" and showed nothing. The 31.10 run already existed (scheduled, pulled 1.11) but the page
   hid scheduled runs older than the 35-day window, and `dispatch` answered `existing`.

@@ -127,6 +127,27 @@ export function cronDecision(runsForDate, nowMs = Date.now()) {
   return { action: 'none' };
 }
 
+/**
+ * Why SpeedNet did not return the page we asked for. Its Magic server answers HTTP 200 with a
+ * "Magic eDeveloper ... Broker not responding (-105)" page when it is down (seen 15.12.26).
+ */
+export const snPageError = (html) => /Invalid User ID/.test(html || '') ? 'AUTH'
+  : /Magic (eDeveloper )?partitioning|Broker not responding/i.test(html || '') ? 'DOWN' : 'CHANGED';
+
+/**
+ * An older day the morning retries never completed (the site was down all morning), or null.
+ * runs = the site's recent runs. Only once yesterday is ok (= the sites are up), one at a time,
+ * once a day per date, newest first. restart() re-pulls just the sources that failed.
+ */
+export const BACKFILL_DAYS = 30;
+export function backfillRun(runs, yesterday, now = new Date()) {
+  if (!runs.some((r) => r.reading_date === yesterday && r.status === 'ok') || runs.some((r) => r.status === 'running')) return null;
+  const done = new Set(runs.filter((r) => r.status === 'ok').map((r) => r.reading_date));
+  const today = israelNow(now).date;
+  return runs.filter((r) => r.trigger === 'cron' && !done.has(r.reading_date) && israelNow(new Date(r.started_at)).date < today)
+    .sort((a, b) => b.reading_date.localeCompare(a.reading_date))[0] || null;
+}
+
 const dm = (iso) => iso.slice(8, 10) + '/' + iso.slice(5, 7);
 
 /**

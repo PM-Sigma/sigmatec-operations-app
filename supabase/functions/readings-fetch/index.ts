@@ -41,7 +41,7 @@ import {
   DEFAULT_ACTIONS_REPO, dispatchRequest, ingestPlan, mapDispatchError, planDispatch, staleText,
 } from "./dispatch.mjs";
 import {
-  addDaysIso, badRunDate, cronAlertDue, cronDecision, cronFirstRunDue, cronWindowOpen, dedupeDecision, emsSyncDecision,
+  addDaysIso, BACKFILL_DAYS, backfillRun, badRunDate, cronAlertDue, cronDecision, cronFirstRunDue, cronWindowOpen, dedupeDecision, emsSyncDecision,
   errText, fileNames, israelNow, israelYesterday, keepMonthEnd, retentionCutoff, runStatus, STUCK_MS, storagePaths, valuesCutoff,
 } from "./helpers.js";
 
@@ -293,8 +293,10 @@ async function saveValues(site: any, run: any, built: any) {
 }
 
 async function buildFor(run_id: string) {
+  let quiet = false;
   try {
     const run = await getRun(run_id);
+    quiet = run.trigger === "cron" && run.reading_date < israelYesterday();   // a backfill: staff were told on the day itself
     const site = (await sb.from("reading_sites").select("*").eq("id", run.site_id).single()).data as any;
     const sources = await getSources(site.id);
     const names = sources.map((s) => s.name);
@@ -315,7 +317,7 @@ async function buildFor(run_id: string) {
     console.error("build failed", (e as Error)?.message);
     await sb.from("reading_runs").update({ status: "failed", error: "שגיאה בבניית הקבצים", finished_at: new Date().toISOString() }).eq("id", run_id);
   }
-  await notifyDone(run_id);
+  if (!quiet) await notifyDone(run_id);
 }
 
 // ───────────────────────── EMS ─────────────────────────
@@ -658,6 +660,12 @@ async function cron() {
     try {
       if (d.action === "run") await startRun(site, y, "cron", null);
       else if (d.action === "retry") await restart(d.run.id, null, true);
+      else {
+        const { data: recent } = await sb.from("reading_runs").select("id,reading_date,trigger,status,started_at")
+          .eq("site_id", site.id).gte("reading_date", addDaysIso(y, -BACKFILL_DAYS));
+        const b = backfillRun(recent || [], y, now);
+        if (b) { await restart(b.id, null, true); d = { action: "backfill " + b.reading_date } as any; }
+      }
     } catch (e) { console.error("cron action failed", site.kibbutz, (e as any)?.payload?.error || (e as Error).message); }
     acted[site.kibbutz] = d.action;
   }

@@ -3,7 +3,7 @@
 import assert from 'node:assert';
 import {
   israelNow, israelYesterday, addDaysIso, cronAlertDue, keepMonthEnd, badRunDate, cronWindowOpen, retentionCutoff, valuesCutoff, dedupeDecision,
-  fileNames, storagePaths, emsSyncDecision, errText, ERR_TEXT, allSourcesDone, runStatus, cronDecision, readingsPush,
+  fileNames, storagePaths, emsSyncDecision, errText, ERR_TEXT, allSourcesDone, runStatus, cronDecision, readingsPush, snPageError, backfillRun,
 } from './supabase/functions/readings-fetch/helpers.js';
 import { buildRun, applyEmsValidation } from './supabase/functions/readings-fetch/logic.js';
 import { canUseReadings } from './supabase/functions/_shared/readingsRoster.js';
@@ -115,6 +115,26 @@ t('cronDecision: run / retry (attempt < 4, >= 30 min) / none', () => {
   assert.strictEqual(cronDecision([manual('partial')], now).action, 'none');
   assert.strictEqual(cronDecision([run({ status: 'failed' }), { ...manual('ok'), started_at: '2026-09-29T04:10:00Z' }], now).action, 'none');
   assert.strictEqual(cronDecision([run({ started_at: '2026-09-29T03:00:00Z' }), run({ started_at: '2026-09-29T04:40:00Z', attempt: 2 })], now).action, 'none');
+});
+t('snPageError: a Miltel server outage is DOWN, not "site changed"', () => {
+  const broker = '<HTML><HEAD><TITLE>Magic partitioning error</TITLE></HEAD><BODY>Magic eDeveloper Partitioning Message Error: "Broker not responding" (-105)</BODY></HTML>'; // real page, 15.12.26
+  assert.strictEqual(snPageError(broker), 'DOWN');
+  assert.strictEqual(snPageError('<b>Invalid User ID</b>'), 'AUTH');
+  assert.strictEqual(snPageError('<html>something new</html>'), 'CHANGED');
+  assert.strictEqual(snPageError(undefined), 'CHANGED');
+});
+t('backfillRun: old incomplete days are retried once a day, only when the source is healthy', () => {
+  const now = at('2026-12-16T05:40:00Z'), y = '2026-12-15';
+  const r = (id, reading_date, status, o) => ({ id, reading_date, status, trigger: 'cron', started_at: addDaysIso(reading_date, 1) + 'T06:20:00Z', ...o });
+  const okY = r('y', y, 'ok', { started_at: '2026-12-16T05:20:00Z' });
+  const d14 = r('a', '2026-12-14', 'partial'), d27 = r('b', '2026-11-27', 'failed');
+  assert.strictEqual(backfillRun([okY, d27, d14], y, now).id, 'a');                                                   // newest first
+  assert.strictEqual(backfillRun([okY, d27, { ...d14, started_at: '2026-12-16T05:30:00Z' }], y, now).id, 'b');          // tried today -> next one
+  assert.strictEqual(backfillRun([r('y', y, 'partial'), d14], y, now), null);                                         // site still down
+  assert.strictEqual(backfillRun([d14], y, now), null);                                                               // yesterday not pulled yet
+  assert.strictEqual(backfillRun([okY, d14, r('c', '2026-12-13', 'running')], y, now), null);                         // one at a time
+  assert.strictEqual(backfillRun([okY, d14, r('m', '2026-12-14', 'ok', { trigger: 'manual' })], y, now), null);       // completed by hand
+  assert.strictEqual(backfillRun([okY, r('m', '2026-12-14', 'partial', { trigger: 'manual' })], y, now), null);       // manual runs are the user's
 });
 t('readingsPush: manual to starter, cron to all only on partial/failed', () => {
   const base = { kibbutz: 'חולדה', reading_date: '2026-09-28', started_by: 'עידן', progress: { SpeedNet: { state: 'ok' }, DataSense: { state: 'ok' } }, n_ok: 250 };
