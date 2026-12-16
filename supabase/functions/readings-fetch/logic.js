@@ -64,6 +64,32 @@ export function reasonKey(reason) {
   return reason.split(/[:—(]/)[0].trim();
 }
 
+/** The meter's saved readings in the HISTORY_DAYS before `day`, oldest first: [[date, {ft,f1,f2,f3}]]. */
+function pastOf(hist, day, serial) {
+  const start = dayMs(day), lo = start - HISTORY_DAYS * DAY_MS;
+  return hist.filter((h) => dayMs(h.date) >= lo && dayMs(h.date) < start && h.values && h.values[serial])
+    .map((h) => [h.date, h.values[serial]]).sort((a, b) => cmp(a[0], b[0]));
+}
+
+/**
+ * SpeedNet keeps the leading digit when a 5-digit register passes 99,999 (חולדה 1502807: 199,967 -> 100,003 on 24.11.26,
+ * 1999210: 299,987 -> 200,030 on 30.11.26), and derives the peak from that wrong total: f1 = |T - f2 - f3|.
+ * Returns the reading with 100,000 put back, or null. Strict: all bands present, nothing drops after the fix,
+ * and the daily use is under max_daily_kwh - anything else stays a blocked drop.
+ */
+const ROLL = 100000;
+export function unroll(rec, day, hist, rules, serial) {
+  if (!REG.every((k) => isNum(rec[k]))) return null;
+  const p = pastOf(hist, day, serial).pop();
+  if (!p || !REG.every((k) => isNum(p[1][k])) || rec.ft >= p[1].ft) return null;
+  const r3 = (v) => Math.round(v * 1000) / 1000;
+  const ft = r3(rec.ft + ROLL), f1 = r3(ft - rec.f2 - rec.f3);
+  const days = Math.max(Math.round((dayMs(day) - dayMs(p[0])) / DAY_MS), 1);
+  if (ft < p[1].ft || (ft - p[1].ft) / days > rules.max_daily_kwh) return null;
+  if (f1 < p[1].f1 || rec.f2 < p[1].f2 || rec.f3 < p[1].f3) return null;
+  return { ...rec, ft, f1 };
+}
+
 /** (blocks[], warns[]) for one reading. Port of check() in miltel_daily.py (v1.3). */
 function check(rec, day, hist, rules, serial) {
   const block = [], warn = [];
@@ -84,13 +110,7 @@ function check(rec, day, hist, rules, serial) {
   if (vals.f1 !== null && vals.f2 !== null && vals.f3 !== null &&
       Math.abs(vals.f1 + vals.f2 + vals.f3 - vals.ft) > Math.max(Math.abs(vals.ft) * 0.001, 1))
     warn.push('סכום המשב"ים ≠ סה"כ');
-  const lo = start - HISTORY_DAYS * DAY_MS;
-  const past = [];
-  for (const h of hist) {
-    const dm = dayMs(h.date);
-    if (dm >= lo && dm < start && h.values && h.values[serial]) past.push([h.date, h.values[serial]]);
-  }
-  past.sort((a, b) => cmp(a[0], b[0]));
+  const past = pastOf(hist, day, serial);
   if (past.length) {
     const [lastD, last] = past[past.length - 1];
     for (const k of REG)
@@ -108,8 +128,12 @@ function check(rec, day, hist, rules, serial) {
     const span = Math.round((dayMs(lastD) - dayMs(firstD)) / DAY_MS);
     if (span >= rules.spike_min_history_days) {
       const avg = (last.ft - first.ft) / span;
-      if (perDay > rules.spike_min_kwh && perDay > rules.spike_factor * Math.max(avg, 0.1))
-        block.push('קפיצה חריגה: ' + fmt(perDay, 1) + ' קוט"ש ביום, פי ' + fmt(perDay / Math.max(avg, 0.1), 0) + ' מהממוצע (' + fmt(avg, 1) + ')');
+      // A transmitter that went silent repeats its last reading, then catches up in one day: spread the rise from the last real move.
+      let i = past.length - 1;
+      while (i > 0 && past[i - 1][1].ft === last.ft) i--;
+      const rate = (vals.ft - last.ft) / Math.max(Math.round((start - dayMs(past[i][0])) / DAY_MS), 1);
+      if (rate > rules.spike_min_kwh && rate > rules.spike_factor * Math.max(avg, 0.1))
+        block.push('קפיצה חריגה: ' + fmt(rate, 1) + ' קוט"ש ביום, פי ' + fmt(rate / Math.max(avg, 0.1), 0) + ' מהממוצע (' + fmt(avg, 1) + ')');
     }
     const fd = rules.frozen_days;
     if (wk.length && perDay === 0 && wk.length >= fd - 1 && wk.some((x) => x > 0) && wk.slice(-(fd - 1)).every((x) => x === 0))
@@ -152,7 +176,11 @@ export function buildRun({ day, sources, history = [], rules = {} }) {
       // with what did arrive listed in the reason)
       if (nz(rec.ft) !== null && (rec.expect || ['f1', 'f2', 'f3']).some((k) => nz(rec[k]) === null))
         rec = { ...rec, f1: null, f2: null, f3: null };
+      const rolled = unroll(rec, day, history, R, serial);
+      const rawFt = rec.ft;
+      if (rolled) rec = rolled;
       const { block, warn } = check(rec, day, history, R, serial);
+      if (rolled) warn.push('מעבר 100,000 — נוספו 100,000 לקריאה: ' + rawFt + ' → ' + rec.ft);
       all.push([rec.query || sname, rec.meter, rec.amr || '', serial, rec.when || '',
         ...REG.map((k) => nz(rec[k])), block.length ? 'לא הועלה' : warn.length ? 'הועלה עם אזהרה' : 'תקין']);
       for (const b of block) exc.push([sname, rec.meter, serial, rec.when || '', nz(rec.ft), 'חוסם', b]);

@@ -7,7 +7,16 @@ All notable changes to the **Sigmatec Operations App**. Format follows
 > doc file + [backlog.md](backlog.md) state. Full session detail is captured automatically by
 > claude-mem (search with the `mem-search` skill).
 
-## 2026-12-15 - Readings (חולדה): SpeedNet outage named correctly + missed days completed (branch fix/readings-speednet-outage, NOT deployed)
+## 2026-12-16 - Readings: 100,000 rollover + false spike blocks (edge fn readings-fetch)
+- **Rollover:** SpeedNet keeps the leading digit when a 5-digit register passes 99,999 (חולדה 1502807 since 24.11, 1999210 since 30.11), so every
+  later reading was blocked as a drop. `unroll` (logic.js) puts 100,000 back and recomputes the peak (T - f2 - f3); row uploads with a warning.
+  Any other drop (meter replaced, small drop) still blocks.
+- **Spike:** a silent transmitter repeats its last reading, then catches up in one day. The rise is now spread from the last real move.
+  `max_daily_kwh` is unchanged.
+- Ships together with the 15.12 outage fix below. חולדה runs 24.11-13.12 rebuilt from their saved raw data (none was uploaded or EMS-checked).
+  Backup: `reading_values_bak_2026_12_16`. Rollback: redeploy readings-fetch from b05fb1561, restore the backup.
+
+## 2026-12-15 - Readings (חולדה): SpeedNet outage named correctly + missed days completed (deployed 16.12)
 - **Found:** the 3 accounts (SpeedNet 195 meters, DataSense 51, DataSense 2 4) pulled fine 29.11-13.12. On 15.12 SpeedNet's own server answered
   every login with "Magic eDeveloper ... Broker not responding (-105)" (HTTP 200); the app called it CHANGED "מבנה האתר השתנה".
 - **Fix 1:** `snPageError` (helpers.js) - that page is DOWN "האתר לא זמין", in both the login and the export step.

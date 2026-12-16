@@ -147,6 +147,26 @@ t('spike: only with >= spike_min_history_days (30) of history, > 50 kWh and > 5x
   assert.ok(gap.exceptions[0][6].startsWith('קפיצה חריגה: 110.0'));
 });
 
+t('spike: a silent transmitter that catches up is spread over the silent days', () => {
+  const h = hist((i) => 1000 + 10 * Math.min(i, 24), 34);             // moved until day 24, then 9 flat days; last = 1240
+  assert.strictEqual(run([ftOnly(1240 + 300)], { history: h }).exceptions.filter((e) => e[5] === 'חוסם').length, 0);
+  assert.ok(reasons(run([ftOnly(1240 + 900)], { history: h }), 'חוסם').some((x) => x.includes('קפיצה חריגה') || x.includes('צריכה חריגה')), 'a real jump still blocks');
+});
+
+t('100,000 rollover: SpeedNet keeps the leading digit -> 100,000 put back, peak recomputed (real חולדה rows)', () => {
+  const go = (last, rec) => buildRun({ day: '2026-11-30', history: [{ date: '2026-11-29', values: { M: last } }],
+    sources: [{ name: 'SpeedNet', ok: true, rows: [{ meter: 'M', when: '01-12-26 00:15', expect: ['f1', 'f2', 'f3'], ...rec }] }] });
+  const a = go({ ft: 299987.306, f1: 140375.536, f2: 26306.115, f3: 133305.655 }, { ft: 200030.173, f1: 40393.67, f2: 26306.115, f3: 133330.388 });
+  assert.deepStrictEqual(a.upload[0].slice(4, 8), [300030.173, 140393.67, 26306.115, 133330.388]);
+  assert.ok(a.exceptions.some((e) => e[5] === 'אזהרה' && e[6].startsWith('מעבר 100,000')));
+  const b = go({ ft: 199967.481, f1: 69639.616, f2: 39608.102, f3: 90719.763 }, { ft: 100003.365, f1: 30340.096, f2: 39615.313, f3: 90728.148 });
+  assert.deepStrictEqual(b.upload[0].slice(4, 8), [200003.365, 69659.904, 39615.313, 90728.148]);
+  const swap = go({ ft: 199967.481, f1: 69639.616, f2: 39608.102, f3: 90719.763 }, { ft: 12, f1: 4, f2: 4, f3: 4 });   // meter replaced
+  assert.strictEqual(swap.upload.length, 0);
+  const tiny = go({ ft: 55635.133, f1: 10000, f2: 14137.614, f3: 31497.519 }, { ft: 55635.132, f1: 10000, f2: 14137.614, f3: 31497.518 });
+  assert.strictEqual(tiny.upload.length, 0);
+});
+
 t('frozen meter -> uploaded + warning; never-moving meter is not flagged', () => {
   const moved = hist((i) => (i < 25 ? 1000 + 10 * i : 1240));
   const r = run([ftOnly(1240)], { history: moved });

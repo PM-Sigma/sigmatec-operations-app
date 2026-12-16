@@ -60,9 +60,9 @@ it or releasing it would revert production. Lane file-ownership (who edits what)
 - **Edge Function secrets:** changing a secret needs a **redeploy** to take effect.
 - **Owners:** עידן(PM/ops, office, owns go-live) · עמיחי(CEO, sees all) · אביאם(field lead) · ניתאי(field) · מתניה(dev, office). Field-report = אביאם/ניתאי only.
 
-## 🚦 Current state — 2026-12-15 (live 2.201; readings-fetch fix built, not deployed)
-- **חולדה pull:** 3 accounts (SpeedNet, DataSense, DataSense 2). SpeedNet's server is down since 15.12 morning (Miltel's side). Fix on
-  `fix/readings-speednet-outage` (CHANGELOG 2026-12-15). **Next: deploy readings-fetch, merge, check the 4 missed days complete.**
+## 🚦 Current state — 2026-12-16 (live 2.201; readings-fetch deployed 16.12)
+- **חולדה pull:** 3 accounts (SpeedNet, DataSense, DataSense 2). SpeedNet's server is down since 15.12 morning (Miltel's side). Fix live
+  (CHANGELOG 2026-12-15 + 12-16). **Next: when SpeedNet is back, check that the missed days (14.12, 15.12, 27.11, 26.11, 20.11) complete.**
 
 ## 🚦 Current state — 2026-11-23 (live 2.195+; attendance/notifications fix round 2 in progress)
 - **Live on `main`:** the פעולות שטח hub (היום שלי + נוכחות + קריאות IP; one page, `showPage('attendance')` redirects into it),
