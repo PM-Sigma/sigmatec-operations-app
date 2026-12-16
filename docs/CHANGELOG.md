@@ -7,6 +7,11 @@ All notable changes to the **Sigmatec Operations App**. Format follows
 > doc file + [backlog.md](backlog.md) state. Full session detail is captured automatically by
 > claude-mem (search with the `mem-search` skill).
 
+## 2026-12-16 - Readings: automatic pulls PAUSED (עידן's request; manual pulls stay on)
+- pg_cron `readings-7am` (jobid 8) set inactive; repo variable `CITYMIND_ENABLED` = false (gates only the schedule, workflow_dispatch still runs).
+- Also paused with the cron: completing missed days (backfill) and the cleanup of old runs.
+- Resume: `select cron.alter_job(8, active := true)` + `gh variable set CITYMIND_ENABLED --body true`
+
 ## 2026-12-16 - Readings: 100,000 rollover + false spike blocks (edge fn readings-fetch)
 - **Rollover:** SpeedNet keeps the leading digit when a 5-digit register passes 99,999 (חולדה 1502807 since 24.11, 1999210 since 30.11), so every
   later reading was blocked as a drop. `unroll` (logic.js) puts 100,000 back and recomputes the peak (T - f2 - f3); row uploads with a warning.

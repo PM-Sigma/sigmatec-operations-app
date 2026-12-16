@@ -61,6 +61,7 @@ it or releasing it would revert production. Lane file-ownership (who edits what)
 - **Owners:** עידן(PM/ops, office, owns go-live) · עמיחי(CEO, sees all) · אביאם(field lead) · ניתאי(field) · מתניה(dev, office). Field-report = אביאם/ניתאי only.
 
 ## 🚦 Current state — 2026-12-16 (live 2.201; readings-fetch deployed 16.12)
+- **⏸ Automatic readings pulls are PAUSED on purpose (עידן, 16.12). Not a fault, do not re-enable without him.** Manual pulls work. Resume: CHANGELOG 2026-12-16.
 - **חולדה pull:** 3 accounts (SpeedNet, DataSense, DataSense 2). SpeedNet's server is down since 15.12 morning (Miltel's side). Fix live
   (CHANGELOG 2026-12-15 + 12-16). **Next: when SpeedNet is back, check that the missed days (14.12, 15.12, 27.11, 26.11, 20.11) complete.**
 
